@@ -66,5 +66,5 @@ export declare const getConfig: (plugin: string) => Promise<Record<string, unkno
 export { createSiteLocaleRuntime, getSiteLocaleRuntime, normalizeLocale, matchLocale, resolveSiteLocale, resolveComponentLocale, getLocaleDirection, createTranslator } from "./locale";
 export type { SiteLocaleRuntime, SiteLocaleConfig, SiteLocaleSnapshot, LocaleRouteMode, TranslationCatalogs } from "./locale";
 export { getCustomTranslations, loadTranslationCatalogs, type CustomTranslationLoadOptions, type TranslationLoadFailure, type TranslationLoadOptions, } from "./translation-loader";
-export { getSitePluginSettings, putSitePluginSettings } from "./site-configuration";
-export type { SiteConfigurationTarget, SiteConfigurationResult } from "./site-configuration";
+export { getSitePluginSettings, putSitePluginSettings, requestSitePluginService, SitePluginServiceError } from "./site-configuration";
+export type { SiteConfigurationTarget, SiteConfigurationResult, SitePluginServiceRequest } from "./site-configuration";

@@ -1,7 +1,7 @@
 {
   "name": "@smart-cloud/wpsuite-admin",
   "private": true,
-  "version": "2.5.11",
+  "version": "2.5.12",
   "type": "module",
   "license": "ISC",
   "scripts": {

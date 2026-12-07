@@ -129,5 +129,5 @@ export {
   type TranslationLoadOptions,
 } from "./translation-loader";
 
-export { getSitePluginSettings, putSitePluginSettings } from "./site-configuration";
-export type { SiteConfigurationTarget, SiteConfigurationResult } from "./site-configuration";
+export { getSitePluginSettings, putSitePluginSettings, requestSitePluginService, SitePluginServiceError } from "./site-configuration";
+export type { SiteConfigurationTarget, SiteConfigurationResult, SitePluginServiceRequest } from "./site-configuration";

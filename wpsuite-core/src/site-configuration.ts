@@ -120,3 +120,28 @@ export async function putSitePluginSettings<T>(target: SiteConfigurationTarget, 
   revisions.set(selected.revisionKey, Number(configuration.revision));
   return configuration.settings as T;
 }
+
+export class SitePluginServiceError extends Error {
+  readonly code: "site_service_not_authorized" | "site_service_conflict" | "site_service_failed";
+  constructor(code: "site_service_not_authorized" | "site_service_conflict" | "site_service_failed") { super(code); this.name = "SitePluginServiceError"; this.code = code; }
+}
+export interface SitePluginServiceRequest { serviceBaseUrl: string; path: string; method: "GET" | "POST" | "PUT" | "DELETE"; body?: unknown; signal?: AbortSignal }
+/** Use the connected site's key for a separately configured platform service. */
+export async function requestSitePluginService<T>(target: SiteConfigurationTarget, request: SitePluginServiceRequest, fetcher: typeof fetch = fetch): Promise<T> {
+  const selected = route(target);
+  if (!selected.explicit) throw new Error("Workspace connection required.");
+  const base = httpsUrl(request.serviceBaseUrl);
+  if (!["GET", "POST", "PUT", "DELETE"].includes(request.method) || (request.method === "GET" && request.body !== undefined)) throw new Error("Invalid site service request.");
+  const prefix = `/workspace/${encodeURIComponent(target.workspaceId)}/site/${encodeURIComponent(target.siteId)}/`;
+  if (typeof request.path !== "string" || !request.path.startsWith(prefix) || /[\\#\s]/.test(request.path) || Array.from(request.path).some(c => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127)) throw new Error("Invalid site service path.");
+  const suffix = request.path.slice(prefix.length), [pathname, query, ...extra] = suffix.split("?");
+  if (extra.length || !pathname || !pathname.split("/").every(segment => /^[A-Za-z0-9_-]+$/.test(segment)) || (query !== undefined && (!query || !/^[A-Za-z0-9_=&%-]+$/.test(query) || /%(?![0-9a-f]{2})/i.test(query)))) throw new Error("Invalid site service path.");
+  if (request.method !== "GET") await assertBackendProfileFresh(selected.profile);
+  assertBackendProfileCurrent(selected.profile);
+  const response = await fetcher(base + request.path, { method: request.method, credentials: "omit", redirect: "error", headers: { "X-Site-Key": target.siteKey, "X-Plugin": selected.pluginKey, Accept: "application/json", ...(request.body !== undefined ? { "Content-Type": "application/json" } : {}) }, ...(request.body !== undefined ? { body: JSON.stringify(request.body) } : {}), ...(request.signal ? { signal: request.signal } : {}) });
+  assertBackendProfileCurrent(selected.profile);
+  if (!response.ok) throw new SitePluginServiceError(response.status === 401 || response.status === 403 ? "site_service_not_authorized" : response.status === 409 ? "site_service_conflict" : "site_service_failed");
+  const result = await response.json();
+  assertBackendProfileCurrent(selected.profile);
+  return result as T;
+}

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getSitePluginSettings, putSitePluginSettings } from "../src/site-configuration.ts";
+import { getSitePluginSettings, putSitePluginSettings, requestSitePluginService, SitePluginServiceError } from "../src/site-configuration.ts";
 const connection = { workspaceApiMode: "workspace", platformApiBaseUrl: "https://foundation.example/dev", platformConfigUrl: "https://public.example/config.json", workspaceId: "workspace", siteId: "site" };
 const target = { connection, legacyApiBaseUrl: "https://legacy.example/dev", workspaceId: "workspace", siteId: "site", siteKey: "synthetic-key", pluginKey: "ai-kit" };
 const config = (revision = 3, settings: unknown = { enabled: true }, pluginKey = "aiKit") => ({ workspaceId: "workspace", siteId: "site", pluginKey, revision, settings });
@@ -69,4 +69,16 @@ test("malformed existing settings never become an empty replaceable configuratio
   await assert.rejects(getSitePluginSettings(isolated,fetcher),/match/);
   await assert.rejects(putSitePluginSettings(isolated,{}),/Reload/);
  }
+});
+
+test("site service uses the selected site key without an auth session and rejects foreign paths",async()=>{
+ const request={serviceBaseUrl:"https://service.example/commerce",path:"/workspace/workspace/site/site/stripe-catalog?resource=products",method:"GET" as const};let count=0;
+ const fetcher=(async(url:RequestInfo|URL,init:RequestInit={})=>{count++;assert.equal(String(url),"https://service.example/commerce/workspace/workspace/site/site/stripe-catalog?resource=products");assert.equal(init.credentials,"omit");assert.equal(init.redirect,"error");assert.deepEqual(init.headers,{"X-Site-Key":"synthetic-key","X-Plugin":"aiKit",Accept:"application/json"});return response({items:[]});}) as typeof fetch;
+ assert.deepEqual(await requestSitePluginService(target,request,fetcher),{items:[]});
+ for(const path of ["/workspace/workspace/site/other/stripe-catalog","/workspace/workspace/site/site/../secret","/workspace/workspace/site/site/%2fsecret","/workspace/workspace/site/site/test#x"]) await assert.rejects(requestSitePluginService(target,{...request,path},fetcher));
+ await assert.rejects(requestSitePluginService({...target,siteKey:""},request,fetcher));await assert.rejects(requestSitePluginService({...target,connection:{...connection,siteId:"other"}},request,fetcher));await assert.rejects(requestSitePluginService(target,{...request,serviceBaseUrl:"https://user:password@service.example"},fetcher));assert.equal(count,1);
+});
+test("site service returns typed authorization and conflict errors",async()=>{
+ const req={serviceBaseUrl:"https://service.example/commerce",path:"/workspace/workspace/site/site/experience",method:"GET" as const};
+ for(const [status,code] of [[401,"site_service_not_authorized"],[403,"site_service_not_authorized"],[409,"site_service_conflict"]] as const) await assert.rejects(requestSitePluginService(target,req,(async()=>response({secret:"hidden"},status)) as typeof fetch),(e:unknown)=>e instanceof SitePluginServiceError && e.code===code && !e.message.includes("hidden"));
 });

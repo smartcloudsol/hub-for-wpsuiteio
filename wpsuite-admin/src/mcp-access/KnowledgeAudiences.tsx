@@ -109,13 +109,6 @@ export default function CommerceKnowledgeAccess({
             TEXT_DOMAIN,
           ),
         );
-      if (!applied.featureMappings.length)
-        throw new Error(
-          __(
-            "Apply at least one Stripe feature-to-group mapping in the Commerce backend first.",
-            TEXT_DOMAIN,
-          ),
-        );
       if (
         !local.transport?.enrolled ||
         !local.transport.commerceKnowledgeAccessSupported
@@ -306,6 +299,14 @@ export default function CommerceKnowledgeAccess({
         )}
         {!!setup.data && (
           <>
+            {setup.data.applied.featureMappings.length === 0 && (
+              <Text size="sm">
+                {__(
+                  "No subscription groups are configured. You can save rules for public knowledge and signed-in visitors.",
+                  TEXT_DOMAIN,
+                )}
+              </Text>
+            )}
             <Select
               label={__("Default knowledge audience", TEXT_DOMAIN)}
               data={options}

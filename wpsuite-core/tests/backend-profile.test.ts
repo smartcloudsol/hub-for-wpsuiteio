@@ -5,7 +5,7 @@ import {
   createBackendProfileStorage, getBackendProfileContext, parseBackendProfile, resolveBackendProfileLegacyTargets,
   installBackendProfileGuards,
 } from "../src/backend-profile.ts";
-import { getSitePluginSettings, putSitePluginSettings } from "../src/site-configuration.ts";
+import { getSitePluginSettings, putSitePluginSettings, requestSitePluginService } from "../src/site-configuration.ts";
 
 const globals = globalThis as unknown as Record<PropertyKey, unknown>;
 const profile = { enabled: true as const, id: "production" as const, generation: 3, bindingRevision: 2,
@@ -245,4 +245,10 @@ test("production preview identity is accepted only with its explicit workspace A
   for (const change of [{ workspaceApiMode: "legacy" }, { foundationApiBaseUrl: "https://api-dev.wpsuite.io" }, { baseUrl: "https://prod.wpsuite.io.evil.test" }])
     assert.throws(() => parseBackendProfile({ ...profile, identity: { ...identity, ...change } }));
   assert.throws(() => parseBackendProfile({ ...profile, id: "development", identity }));
+});
+
+test("site service rejects a profile change during its response", async () => {
+ set(); const target={legacyApiBaseUrl:"https://api.example",workspaceId:"workspace",siteId:"site",siteKey:"key",pluginKey:"commerce",connection:{workspaceApiMode:"workspace",platformApiBaseUrl:"https://api.example",platformConfigUrl:"https://api.example/config.json",workspaceId:"workspace",siteId:"site"}};
+ const request={serviceBaseUrl:"https://service.example/commerce",path:"/workspace/workspace/site/site/experience",method:"GET" as const};
+ await assert.rejects(requestSitePluginService(target,request,(async()=>{set({...profile,generation:4});return response({ok:true});}) as typeof fetch),/Reload/);
 });

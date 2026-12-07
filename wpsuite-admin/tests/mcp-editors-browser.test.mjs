@@ -56,13 +56,14 @@ try {
     window.calls = [];
     const policies = {};
     const binding = { deploymentId: "deployment", siteId: "site", userPoolId: "pool", stripeAccountId: "account", mode: "test" };
+    const emptyMappings = new URLSearchParams(location.search).has("empty-mappings");
     let savedPolicy = null;
     window.smartcloudAnswersMcpAdapter = {
       commerce: {
         siteContext: async () => ({ plugins: { commerce: true, gatey: true }, accountId: "workspace", siteId: "site",
           transport: { enrolled: true, commerceKnowledgeAccessSupported: true }, taxonomies: [], terms: [] }),
-        fetchCommerceKnowledgeAccess: async () => ({ capabilityVersion: 1, configured: true, binding, policy: savedPolicy, eTag: "revision1" }),
-        fetchAppliedCommerceAccess: async () => ({ ...binding, featureMappings: [{ feature: "Gold membership", group: "commerce-gold" }] }),
+        fetchCommerceKnowledgeAccess: async () => ({ capabilityVersion: 1, configured: true, binding, policy: savedPolicy, eTag: emptyMappings && !savedPolicy ? null : "revision1" }),
+        fetchAppliedCommerceAccess: async () => ({ ...binding, featureMappings: emptyMappings ? [] : [{ feature: "Gold membership", group: "commerce-gold" }] }),
         searchPosts: async () => [], matchingCommerceBinding: (a, b) => a.siteId === b.siteId, policyUsesAvailableGroups: () => true,
         audienceValue: a => typeof a === "string" ? a : "group:" + a.group, parseAudience: v => v.startsWith("group:") ? { group: v.slice(6) } : v,
         saveCommerceKnowledgeAccess: async (policy, etag, expected) => { savedPolicy = policy; window.calls.push({ method: "audience", policy, etag, expected }); },
@@ -188,6 +189,20 @@ try {
   assert.deepEqual(audienceWrite.policy.defaultAudience, { group: "commerce-gold" });
   assert.equal(audienceWrite.expected.deploymentId, "deployment");
   assert.equal(audienceWrite.etag, "revision1");
+  await page.goto("https://fixture.test/wp-admin/admin.php?section=mcp-access&empty-mappings=1#knowledge-audiences");
+  await expect(page.getByText(/^No subscription groups are configured/)).toBeVisible();
+  await page.getByRole("textbox", { name: "Default knowledge audience" }).click();
+  await expect(page.getByRole("option", { name: /Gold membership/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await button("Save access policy").click();
+  await page.getByRole("dialog").getByRole("button", { name: "Save access policy" }).click();
+  await expect(page.getByText(/Access policy saved\./)).toBeVisible();
+  const firstPublicPolicy = await page.evaluate(() => window.calls.find(call => call.method === "audience"));
+  assert.equal(firstPublicPolicy.policy.defaultAudience, "public");
+  assert.deepEqual(firstPublicPolicy.policy.postRules, []);
+  assert.deepEqual(firstPublicPolicy.policy.taxonomyRules, []);
+  assert.equal(firstPublicPolicy.expected.siteId, "site");
+  assert.equal(firstPublicPolicy.etag, null);
   await page.goto("https://fixture.test/wp-admin/admin.php?delegate=1");
   await expect(page.getByLabel("Cognito group name")).toBeVisible();
   await button("How Admin MCP permissions work").click();
