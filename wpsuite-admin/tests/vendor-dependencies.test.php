@@ -8,6 +8,7 @@ namespace {
     file_put_contents($dir . '/assets/js/mantine-vendor.min.js', 'mantine-first');
     file_put_contents($dir . '/backend-profiles.php', '<?php');
     file_put_contents($dir . '/navigation.php', '<?php');
+    file_put_contents($dir . '/deployment-review.php', '<?php');
     file_put_contents($dir . '/main.asset.php', "<?php return array('dependencies' => array('wp-element', 'react-jsx-runtime'));");
     define('ABSPATH', $dir); define('SMARTCLOUD_WPSUITE_PATH', $dir . '/');
     define('SMARTCLOUD_WPSUITE_URL', 'https://example.test/'); define('SMARTCLOUD_WPSUITE_VERSION', 'test');
@@ -63,6 +64,6 @@ namespace {
     if ($second === $first || $GLOBALS['versions']['smartcloud-wpsuite-mantine-vendor'] !== $second) throw new RuntimeException('Frontend payload change did not change version');
     $GLOBALS['hooks']['admin_enqueue_scripts']('fixture');
     if ($GLOBALS['versions']['smartcloud-wpsuite-mantine-vendor'] !== $second) throw new RuntimeException('Admin payload change did not change version');
-    unlink($dir . '/assets/js/mantine-vendor.min.js'); unlink($dir . '/main.asset.php'); unlink($dir . '/assets/js/amplify-vendor.min.js'); unlink($dir . '/backend-profiles.php'); unlink($dir . '/navigation.php'); rmdir($dir . '/assets/js'); rmdir($dir . '/assets'); rmdir($dir);
+    unlink($dir . '/assets/js/mantine-vendor.min.js'); unlink($dir . '/main.asset.php'); unlink($dir . '/assets/js/amplify-vendor.min.js'); unlink($dir . '/backend-profiles.php'); unlink($dir . '/navigation.php'); unlink($dir . '/deployment-review.php'); rmdir($dir . '/assets/js'); rmdir($dir . '/assets'); rmdir($dir);
     echo "Vendor registration dependency checks passed.\n";
 }

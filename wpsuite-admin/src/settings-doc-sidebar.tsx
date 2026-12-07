@@ -2,15 +2,17 @@ import { useEffect, useRef } from "react";
 import { Drawer, Stack, Text, Title, List, Code } from "@mantine/core";
 
 import classes from "./main.module.css";
+import { AdminAccessHelp } from "./mcp-access/AdminAccessHelp";
 import "./doc-sidebar.css";
 
 interface DocSidebarProps {
   opened: boolean;
   close: () => void;
   scrollToId: string;
+  adminMcpOnly?: boolean;
 }
 
-export function DocSidebar({ opened, close, scrollToId }: DocSidebarProps) {
+export function DocSidebar({ opened, close, scrollToId, adminMcpOnly = false }: DocSidebarProps) {
   const highlightTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const scrollHighlightTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -91,6 +93,7 @@ export function DocSidebar({ opened, close, scrollToId }: DocSidebarProps) {
       zIndex={999999}
     >
       <Stack gap="md">
+        {!adminMcpOnly && <>
         <Title order={2}>WPSuite General Settings</Title>
         <Text>
           These settings apply site-wide to all WPSuite.io plugins. Configure
@@ -297,6 +300,8 @@ export function DocSidebar({ opened, close, scrollToId }: DocSidebarProps) {
           </a>
           .
         </Text>
+        </>}
+        <AdminAccessHelp />
       </Stack>
     </Drawer>
   );

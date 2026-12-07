@@ -139,6 +139,13 @@ function secureUrl(
   return configuration ? url.href : url.href.replace(/\/+$/, "");
 }
 
+/** Keep the same legacy profile fallback on the connection screen and in MCP settings. */
+export function resolveAdminPlatformConnection(settings?: PlatformConnectionSettings): PlatformConnection {
+  const development = process.env?.NODE_ENV !== "production" || window.location.host === "dev.wpsuite.io";
+  return resolvePlatformConnection(settings, development ? "https://api-dev.wpsuite.io" : "https://api.wpsuite.io",
+    development ? "https://wpsuite.io/static/config/foundation/dev/config.json" : "https://wpsuite.io/static/config/foundation/prod/config.json");
+}
+
 /** Operator-provided platform binding takes precedence over build/site heuristics. */
 export function resolvePlatformConnection(
   settings: PlatformConnectionSettings | undefined,

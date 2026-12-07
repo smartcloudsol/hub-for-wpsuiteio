@@ -23,6 +23,9 @@ if (file_exists(filename: SMARTCLOUD_WPSUITE_PATH . 'custom-translations.php')) 
 require_once SMARTCLOUD_WPSUITE_PATH . 'navigation.php';
 require_once SMARTCLOUD_WPSUITE_PATH . 'backend-profiles.php';
 require_once SMARTCLOUD_WPSUITE_PATH . 'deployment-review.php';
+if (!class_exists(McpAdminPermissions::class, false)) {
+    require_once __DIR__ . '/mcp-admin-permissions.php';
+}
 BackendProfiles::boot();
 if (
     !class_exists('\\SmartCloud\\WPSuite\\Hub\\Abilities\\Product_Provider_Base', false)
@@ -75,6 +78,7 @@ class HubAdmin
     private string $legacyThemeCss = '';
     private bool $bootstrapEnqueued = false;
     private ?AdminNavigation $navigation = null;
+    private string $mcpEditorHook = '';
 
     public function __construct()
     {
@@ -198,6 +202,7 @@ class HubAdmin
         (new DeploymentReview())->boot();
         $this->navigation = new AdminNavigation($this);
         add_action('admin_menu', array($this->navigation, 'registerMenus'), PHP_INT_MAX);
+        add_action('admin_menu', array($this, 'registerDelegatedMcpPage'));
         add_filter('smartcloud_wpsuite_theme_css_url', array($this, 'filterThemeCssUrl'));
         add_filter('smartcloud_wpsuite_theme_css_urls', array($this, 'filterThemeCssUrls'));
         add_action('wp_enqueue_scripts', array($this, 'addMainScript'), PHP_INT_MAX);
@@ -437,6 +442,7 @@ class HubAdmin
             'restUrl' => rest_url(SMARTCLOUD_WPSUITE_CANONICAL_SLUG . '/v1'),
             'uploadUrl' => $this->getVirtualAssetBaseUrl(),
             'nonce' => wp_create_nonce('wp_rest'),
+            'mcpAccessLinks' => is_admin() ? ($this->navigation?->mcpAccessLinks() ?? array()) : array(),
             'themeCssEditorUrl' => current_user_can('edit_css')
                 ? add_query_arg('autofocus[section]', WPSUITE_CUSTOM_CSS_SECTION, admin_url('customize.php'))
                 : '',
@@ -586,6 +592,19 @@ var WpSuite = __wpsuiteGlobal.WpSuite;
         return 'data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiIHN0YW5kYWxvbmU9Im5vIj8+CjxzdmcgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB2ZXJzaW9uPSIxLjAiIHdpZHRoPSIyMHB4IiBoZWlnaHQ9IjIwcHgiIHZpZXdCb3g9IjAgMCAyNzguMDAwMDAwIDI1NC4wMDAwMDAiIHByZXNlcnZlQXNwZWN0UmF0aW89InhNaWRZTWlkIG1lZXQiPgogIDxkZWZzPgogICAgPGxpbmVhckdyYWRpZW50IGlkPSJncmVlbiIgZ3JhZGllbnRUcmFuc2Zvcm09InJvdGF0ZSg0NSkiPgogICAgICA8c3RvcCBvZmZzZXQ9IjUwJSIgc3RvcC1jb2xvcj0iIzJBQ0Q0RSI+PC9zdG9wPgogICAgICA8c3RvcCBvZmZzZXQ9IjEwMCUiIHN0b3AtY29sb3I9IiM0RUZGQUEiPjwvc3RvcD4KICAgIDwvbGluZWFyR3JhZGllbnQ+CiAgPC9kZWZzPgogIDxzdHlsZSB0eXBlPSJ0ZXh0L2NzcyI+CgkJLnBhdGh7ZmlsbDp1cmwoJyNncmVlbicpO30KCTwvc3R5bGU+CiAgPGcgY2xhc3M9InBhdGgiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDAuMDAwMDAwLDI1NC4wMDAwMDApIHNjYWxlKDAuMTAwMDAwLC0wLjEwMDAwMCkiIGZpbGw9IiMwMDAwMDAiIHN0cm9rZT0ibm9uZSI+CiAgICA8cGF0aCBkPSJNNDk1IDI1MDQgYy0xODQgLTY1IC0zMzEgLTE4NyAtNDA0IC0zMzUgLTUyIC0xMDUgLTcyIC0yMDMgLTczIC0zNDQgIDAgLTg4IDQgLTEyMyAyMiAtMTc1IDQxIC0xMjIgODkgLTIwMCAxODAgLTI5MSA3MSAtNzIgMTAxIC05NCAxODQgLTEzNSBsOTggIC00OSAxNTIgLTYgYzgzIC00IDQ1OSAtMTEgODM2IC0xNCA2NDMgLTcgNjg5IC05IDc0NSAtMjcgNzkgLTI2IDEzMyAtNTkgMTg4ICAtMTE0IDU4IC02MCA5NCAtMTMxIDExNSAtMjMyIDE5IC05MSAxMCAtMTcyIC0yOSAtMjc2IC00MCAtMTEwIC0xNjkgLTIxNyAgLTMwMyAtMjUyIC00MSAtMTEgLTIxNCAtMTQgLTg5NyAtMTQgbC04NDYgMCAtNjEgMzEgYy05MCA0NCAtMTQwIDExNCAtMTU3ICAyMTUgLTUgMzEgLTIgNDUgMTIgNjIgbDE4IDIxIDkxOSA3IDkxOSA3IDM5IDM1IGMyMSAxOSA0MSA0NSA0NCA1NyA3IDI3IC0xNCAgNzEgLTQ4IDEwMSAtMjMgMjEgLTMxIDIyIC01NDkgMjcgLTI5MCAzIC03NjUgMyAtMTA1OCAwIGwtNTMxIC02IDAgLTE1NyBjMCAgLTE4OSA5IC0yNDIgNTcgLTM0MCA2NCAtMTMyIDE4MyAtMjMwIDMzMiAtMjc0IDQ4IC0xNCAxNTIgLTE2IDkxNSAtMTYgOTY0IDAgIDkzOCAtMSAxMDg0IDcxIDY1IDMyIDEwMiA1OSAxNjUgMTIyIDE0NyAxNDcgMTk3IDI2MyAyMDUgNDc0IDQgMTE3IDIgMTM5IC0xOCAgMjAwIC04NCAyNTQgLTI1MiA0MTYgLTUwMCA0ODIgLTcwIDE4IC0xMjMgMjAgLTczMCAyNiAtMzYwIDQgLTcyNSAxMCAtODEwIDE0ICAtMTQ5IDYgLTE1OSA4IC0yMjEgMzggLTE0OSA3NCAtMjQ5IDIzNyAtMjQ5IDQwNiAwIDE4NSA5MSAzMzYgMjQ4IDQxMyA1NCAyNiAgNjcgMjggMjUyIDM1IDEwNyA0IDUwNiA4IDg4NSA4IGw2OTAgMSA2MCAtMjkgYzcxIC0zNCAxMTYgLTc5IDE0NCAtMTQxIDMwICAtNjkgMzQgLTExMSAxNCAtMTM3IGwtMTggLTIyIC05MTUgLTcgYy0xMDE3IC03IC05NTcgLTMgLTk5MCAtNzYgLTIxIC00OCAtMTMgIC04OSAyNSAtMTI4IGwyNSAtMjUgMTA0NCAwIGM1NzUgMCAxMDQ4IDQgMTA1MyA4IDQgNSA5IDg4IDExIDE4NSA0IDE3MSAzIDE3OSAgLTIyIDI0NyAtMzUgOTAgLTc0IDE1MSAtMTM5IDIxMiAtNjQgNjAgLTEyMiA5NSAtMjA2IDEyMiAtNjMgMjEgLTc5IDIxIC05NTAgIDIxIGwtODg2IC0xIC03MCAtMjV6Ij48L3BhdGg+CiAgPC9nPgo8L3N2Zz4K';
     }
 
+    public function registerDelegatedMcpPage(): void
+    {
+        if (current_user_can('manage_options') || !current_user_can('smartcloud_composer_edit_config') ||
+            !has_filter('smartcloud_wpsuite_mcp_admin_endpoint')) {
+            return;
+        }
+        $title = __('Admin MCP access', 'smartcloud-wpsuite');
+        $this->mcpEditorHook = (string) add_submenu_page('index.php', $title, $title, 'smartcloud_composer_edit_config',
+            SMARTCLOUD_WPSUITE_CANONICAL_SLUG . '-mcp-access', static function () {
+                echo '<div id="smartcloud-wpsuite-admin" data-mcp-access></div>';
+            });
+    }
+
     public function enqueueAdminScripts($connect_suffix, $settings_suffix = null)
     {
         $GLOBALS['smartcloud_wpsuite_menu_parent'] = SMARTCLOUD_WPSUITE_CANONICAL_SLUG;
@@ -594,7 +613,7 @@ var WpSuite = __wpsuiteGlobal.WpSuite;
 
         add_action('admin_enqueue_scripts', function ($hook) use ($connect_suffix, $settings_suffix) {
             // Native product pages also mount the shared configuration-reset control.
-            if ($hook !== $connect_suffix && $hook !== $settings_suffix && !($this->navigation?->hasHook($hook) ?? false)) {
+            if ($hook !== $connect_suffix && $hook !== $settings_suffix && $hook !== $this->mcpEditorHook && !($this->navigation?->hasHook($hook) ?? false)) {
                 return;
             }
 
@@ -622,10 +641,6 @@ var WpSuite = __wpsuiteGlobal.WpSuite;
                     'smartcloud-wpsuite-mantine-vendor',
                 )
             );
-            $adminAsset = is_readable(SMARTCLOUD_WPSUITE_PATH . 'admin.asset.php') ? require SMARTCLOUD_WPSUITE_PATH . 'admin.asset.php' : array();
-            $adminVersion = (string) ($adminAsset['version'] ?? SMARTCLOUD_WPSUITE_VERSION);
-            wp_enqueue_script('smartcloud-wpsuite-admin-script', SMARTCLOUD_WPSUITE_URL . 'admin.js', array_values(array_unique($script_dependencies)), $adminVersion, array('in_footer' => true, 'strategy' => 'defer'));
-
             if ($hook === $connect_suffix) {
                 $page = 'connect';
             } elseif ($hook === $settings_suffix || (isset($_GET['page']) && is_string($_GET['page']) && sanitize_key(wp_unslash($_GET['page'])) === SMARTCLOUD_WPSUITE_CANONICAL_SLUG . '-advanced' && current_user_can('manage_options'))) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only admin navigation selector.
@@ -633,10 +648,34 @@ var WpSuite = __wpsuiteGlobal.WpSuite;
             } else {
                 $page = '';
             }
+            $editors = null;
+            if ($page === 'settings' || $hook === $this->mcpEditorHook) {
+                $answers = $page === 'settings' && current_user_can('manage_options')
+                    ? apply_filters('smartcloud_wpsuite_mcp_answers_script', null) : '';
+                if (is_string($answers) && $answers !== '') {
+                    $script_dependencies[] = $answers;
+                }
+                $editors = array(
+                    'adminEndpoint' => apply_filters('smartcloud_wpsuite_mcp_admin_endpoint', null),
+                    'answersAvailable' => $answers === null ? null : (bool) $answers,
+                    'missingProducts' => $page === 'settings' ? ($this->navigation?->mcpMissingProducts() ?? array()) : array(),
+                    'commerceActive' => class_exists('SmartCloud\WPSuite\Commerce\Plugin', false),
+                );
+            }
+            $adminAsset = is_readable(SMARTCLOUD_WPSUITE_PATH . 'admin.asset.php') ? require SMARTCLOUD_WPSUITE_PATH . 'admin.asset.php' : array();
+            $adminVersion = (string) ($adminAsset['version'] ?? SMARTCLOUD_WPSUITE_VERSION);
+            wp_enqueue_script('smartcloud-wpsuite-admin-script', SMARTCLOUD_WPSUITE_URL . 'admin.js', array_values(array_unique($script_dependencies)), $adminVersion, array('in_footer' => true, 'strategy' => 'defer'));
+
             $js = '__wpsuiteGlobal.WpSuite.view = ' . wp_json_encode($page) . ';';
+            if ($editors !== null) {
+                $js .= 'window.smartcloudMcpEditors = ' . wp_json_encode($editors, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . ';';
+            }
             wp_add_inline_script('smartcloud-wpsuite-admin-script', $js, 'before');
 
-            wp_enqueue_style('smartcloud-wpsuite-admin-style', SMARTCLOUD_WPSUITE_URL . 'admin.css', array(), $adminVersion);
+            $adminStylePath = SMARTCLOUD_WPSUITE_PATH . 'admin.css';
+            $adminStyleHash = is_readable($adminStylePath) ? hash_file('sha256', $adminStylePath) : false;
+            $adminStyleVersion = $adminStyleHash ? $adminVersion . '-' . substr($adminStyleHash, 0, 16) : $adminVersion;
+            wp_enqueue_style('smartcloud-wpsuite-admin-style', SMARTCLOUD_WPSUITE_URL . 'admin.css', array(), $adminStyleVersion);
             wp_enqueue_style('smartcloud-wpsuite-mantine-vendor-style', SMARTCLOUD_WPSUITE_URL . 'assets/css/mantine-vendor.css', array(), VERSION_MANTINE);
         });
     }

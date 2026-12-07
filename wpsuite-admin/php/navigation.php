@@ -298,6 +298,32 @@ final class AdminNavigation
         );
     }
 
+    /** Use the installed products' registered, permission-filtered settings destinations. */
+    public function mcpAccessLinks(): array
+    {
+        $links = array();
+        if (!current_user_can('manage_options')) {
+            return $links;
+        }
+        foreach ($this->capabilities as $entry) {
+            foreach ($entry['advanced_links'] as $link) {
+                parse_str(wp_parse_url($link['url'])['query'] ?? '', $query);
+                if (($query['page'] ?? null) !== $entry['detail_page']) {
+                    continue;
+                }
+                $section = $query['section'] ?? '';
+                if ($entry['id'] === 'ai-editing' && $section === 'mcp-access') {
+                    $links['admin'] = $link['url'];
+                }
+                if ($entry['id'] === 'answers' && $section === 'kb-admin') {
+                    $links['public'] = $link['url'] . '#public-mcp-access';
+                    $links['protected'] = $link['url'] . '#protected-mcp-access';
+                }
+            }
+        }
+        return $links;
+    }
+
     public function isNativeHook(string $hook): bool
     {
         return isset($this->nativeHooks[$hook]);
@@ -575,7 +601,16 @@ final class AdminNavigation
         return $url;
     }
 
-    private function discovery(): array
+    /** Reuse the overview's capability-aware install and activation actions in MCP settings. */
+    public function mcpMissingProducts(): array
+    {
+        if (!current_user_can('manage_options')) {
+            return array();
+        }
+        return array_column($this->discovery(array('ai-editing', 'answers', 'login-access')), null, 'id');
+    }
+
+    private function discovery(?array $only = null): array
     {
         if (!function_exists('get_plugins')) {
             require_once ABSPATH . 'wp-admin/includes/plugin.php';
@@ -584,7 +619,7 @@ final class AdminNavigation
         $activeIds = array_column($this->capabilities, 'id');
         $cards = array();
         foreach ($this->catalog() as $entry) {
-            if (in_array($entry['id'], $activeIds, true)) {
+            if (($only !== null && !in_array($entry['id'], $only, true)) || in_array($entry['id'], $activeIds, true)) {
                 continue;
             }
             $file = $entry['slug'] . '/' . $entry['slug'] . '.php';

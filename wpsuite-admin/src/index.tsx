@@ -42,7 +42,10 @@ if (resetContainer) {
 if (container) {
   const root = createRoot(container);
   let content: ReactNode;
-  if (view === "settings") {
+  if (container.hasAttribute("data-mcp-access")) {
+    const { default: McpAccessSettings } = await import("./mcp-access/McpAccessSettings");
+    content = <McpAccessSettings adminOnly />;
+  } else if (view === "settings") {
     const Settings = await import("./settings");
     content = <Settings.default />;
   } else if (container.hasAttribute("data-navigation")) {

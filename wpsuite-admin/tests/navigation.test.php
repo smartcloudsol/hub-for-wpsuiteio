@@ -151,6 +151,9 @@ namespace {
     $bootstrap = $nav->bootstrap('smartcloud-wpsuite');
     $aiTools = array_values(array_filter($bootstrap['discovery'], static fn(array $entry): bool => $entry['id'] === 'answers'))[0];
     check($aiTools['state'] === 'inactive' && str_ends_with($aiTools['action']['url'], 'plugins.php'), 'Inactive plugins use management, not reinstallation');
+    $missing = $nav->mcpMissingProducts();
+    check(isset($missing['answers']) && $missing['answers']['state'] === 'inactive', 'MCP shows the activation path for inactive AI Kit');
+    check(!isset($missing['login-access']) && !isset($missing['forms-workflows']), 'Only missing MCP dependencies have install actions');
     $installedPlugins['another-folder/ai-kit.php'] = array('TextDomain' => 'smartcloud-ai-kit');
     $activePlugins[] = 'another-folder/ai-kit.php';
     check(count($nav->bootstrap('smartcloud-wpsuite')['discovery']) === 3, 'An active alternate copy overrides an inactive canonical copy');
@@ -162,5 +165,26 @@ namespace {
         check($card['action'] === null, 'Disabled file changes must suppress install actions');
     }
     check($nav->bootstrap('smartcloud-wpsuite-settings') === null, 'Legacy settings keep separate mount');
+    // A channel link must come from an accessible, installed settings page.
+    $permissions = array('read', 'manage_options');
+    $descriptors = array();
+    foreach (array('ai-editing' => 'mcp-access', 'answers' => 'kb-admin') as $id => $section) {
+        $entry = descriptor($id);
+        $entry['primary_url'] = admin_url('admin.php?page=' . $id);
+        $entry['detail_page'] = $id;
+        $entry['advanced_links'] = array(array('label' => $section, 'url' => $entry['primary_url'] . '&section=' . $section));
+        $_registered_pages[get_plugin_page_hookname($id, SMARTCLOUD_WPSUITE_CANONICAL_SLUG)] = true;
+        $descriptors[] = $entry;
+    }
+    $channelNav = new \SmartCloud\WPSuite\Hub\AdminNavigation(new \SmartCloud\WPSuite\Hub\HubAdmin());
+    $channelNav->registerMenus();
+    $kbUrl = admin_url('admin.php?page=answers&section=kb-admin');
+    check($channelNav->mcpAccessLinks() == array(
+        'admin' => admin_url('admin.php?page=ai-editing&section=mcp-access'),
+        'public' => $kbUrl . '#public-mcp-access',
+        'protected' => $kbUrl . '#protected-mcp-access',
+    ), 'Registered editors must preserve the separate channel destinations');
+    $permissions = array('read');
+    check($channelNav->mcpAccessLinks() === array(), 'A reader cannot receive platform configuration links');
     echo "Admin navigation contract checks passed.\n";
 }

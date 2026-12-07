@@ -99,7 +99,8 @@ $sources = array(
 $composerCap = SmartCloud\AgentComposer\Infrastructure\WordPress\Activation::CAP_VIEW_STATUS;
 $reviewCap = SmartCloud\WPSuite\ContentRelations\ReviewAccess::CAPABILITY;
 if ($scenario === 'composer') {
-    add_role('navigation_composer', 'Composer only', array('read' => true, $composerCap => true));
+    add_role('navigation_composer', 'Composer only', array('read' => true, $composerCap => true,
+        SmartCloud\AgentComposer\Infrastructure\WordPress\Activation::CAP_EDIT_CONFIG => true));
 }
 if ($scenario === 'reviewer') {
     add_role('navigation_reviewer', 'Content review only', array('read' => true, $reviewCap => true));
@@ -170,6 +171,8 @@ add_action('admin_menu', static function () use (&$oldHooks, &$oldAccess, $root)
     }
 }, 100);
 add_action('admin_menu', array($hub, 'mergeLegacyAdminMenu'), PHP_INT_MAX);
+add_filter('smartcloud_wpsuite_mcp_admin_endpoint', static fn() => current_user_can('smartcloud_composer_edit_config') ? rest_url('smartcloud-agent-composer/v1/mcp-access') : '');
+add_action('admin_menu', array($hub, 'registerDelegatedMcpPage'));
 add_action('admin_menu', array($navigation, 'registerMenus'), PHP_INT_MAX);
 $pagenow = 'index.php';
 $plugin_page = null;
@@ -196,6 +199,13 @@ foreach (array('consent', 'content-relations') as $privateId) {
         nav_assert(nav_access($privateSlug), 'Private tool direct route accessible: ' . $privateId);
         nav_assert($navigation->highlightSubmenu($privateSlug) === $privateSlug, 'Private tool retains its own destination: ' . $privateId);
     }
+}
+$delegateHook = get_plugin_page_hookname($root . '-mcp-access', 'index.php');
+nav_assert((bool) has_action($delegateHook) === ($scenario === 'composer'), 'Only the delegated configuration editor gets the separate Hub page');
+if ($scenario === 'composer') {
+    ob_start();
+    do_action($delegateHook);
+    nav_assert(str_contains(ob_get_clean(), 'data-mcp-access'), 'Delegated page mounts only the Admin MCP editor');
 }
 $before = $submenu;
 $navigation->registerMenus();

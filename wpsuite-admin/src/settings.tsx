@@ -1,3 +1,4 @@
+import McpAccessSettings from "./mcp-access/McpAccessSettings";
 import { useCallback, useState } from "react";
 import {
   Button,
@@ -60,10 +61,10 @@ function InfoLabel({ text, scrollToId, onOpen }: InfoLabelProps) {
   );
 }
 
-type PlatformSection = "recaptcha" | "styling" | "translations";
+type PlatformSection = "recaptcha" | "styling" | "translations" | "mcp-access";
 function sectionFromSearch(search: string): PlatformSection {
   const section = new URLSearchParams(search).get("section");
-  return section === "styling" || section === "translations" ? section : "recaptcha";
+  return section === "styling" || section === "translations" || section === "mcp-access" ? section : "recaptcha";
 }
 
 export default function SettingsScreen() {
@@ -145,8 +146,10 @@ export default function SettingsScreen() {
         <Tabs.List mb="lg">
           <Tabs.Tab value="recaptcha">{__("reCAPTCHA Settings", TEXT_DOMAIN)}</Tabs.Tab>
           <Tabs.Tab value="styling">{__("Styling", TEXT_DOMAIN)}</Tabs.Tab>
+          <Tabs.Tab value="mcp-access">{__("MCP Access", TEXT_DOMAIN)}</Tabs.Tab>
           <Tabs.Tab value="translations">{__("Translations", TEXT_DOMAIN)}</Tabs.Tab>
         </Tabs.List>
+        <Tabs.Panel value="mcp-access"><McpAccessSettings active={section === "mcp-access"} openDocumentation={openInfo} /></Tabs.Panel>
         <Tabs.Panel value="styling">
       <Card withBorder radius="lg" p="lg">
         <Text fw={600} mb="md">

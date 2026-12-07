@@ -20,6 +20,11 @@
   border-color: var(--checkbox-color);
 }
 
+/* WordPress applies opacity to disabled native checkboxes inside switches. */
+:is(#smartcloud-wpsuite-admin, #wpsuite-product-details) input.mantine-Switch-input[type="checkbox"] {
+  opacity: 0;
+}
+
 /* WordPress admin styles must not pull Mantine labels above the button centre. */
 :is(#smartcloud-wpsuite-admin, #wpsuite-product-details, .wpsuite-doc-sidebar) .mantine-Button-root,
 body:has(.wpsuite-top-navigation) .mantine-Button-root {

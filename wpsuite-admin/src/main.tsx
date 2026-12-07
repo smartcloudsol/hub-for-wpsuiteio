@@ -34,7 +34,7 @@ import {
   fetchPlatformConfiguration,
   initializeUnboundFoundation,
   platformRestOptions,
-  resolvePlatformConnection,
+  resolveAdminPlatformConnection,
   validatePlatformConfiguration,
 } from "./platform-connection";
 
@@ -49,18 +49,6 @@ interface MainProps {
   platformLinks?: NavigationLink[];
 }
 
-const production = process.env?.NODE_ENV === "production";
-
-const legacyApiUrl =
-  !production || window.location.host === "dev.wpsuite.io"
-    ? "https://api-dev.wpsuite.io"
-    : "https://api.wpsuite.io";
-
-const legacyConfigUrl =
-  !production || window.location.host === "dev.wpsuite.io"
-    ? "https://wpsuite.io/static/config/foundation/dev/config.json"
-    : "https://wpsuite.io/static/config/foundation/prod/config.json";
-
 const wpsuite = getWpSuite();
 const HeadingComponent = Heading as unknown as ElementType;
 
@@ -74,11 +62,7 @@ const Main = (props: MainProps) => {
   const [platformBinding] = useState(() => {
     try {
       return {
-        connection: resolvePlatformConnection(
-          wpsuite?.siteSettings,
-          legacyApiUrl,
-          legacyConfigUrl,
-        ),
+        connection: resolveAdminPlatformConnection(wpsuite?.siteSettings),
       };
     } catch (error) {
       return { error };
