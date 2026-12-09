@@ -5,6 +5,7 @@ import { TEXT_DOMAIN } from "@smart-cloud/wpsuite-core";
 import { useState } from "react";
 import { answersAdapter, type AnswersToolGrant } from "./answers-adapter";
 import { AnswersToolPicker } from "./ExternalAnswersPickers";
+import { FlowCatalogEditor, type FlowCatalog } from "./FlowCatalogEditor";
 
 type Policy = {
   enabled: boolean;
@@ -16,14 +17,16 @@ type Policy = {
   knowledgeAccess?: "shared";
   toolAccess?: Record<string, AnswersToolGrant>;
   structuredFields?: Record<string, string[]>;
+  flowCatalog?: FlowCatalog;
 };
 type Binding = { workspaceId: string; siteId: string; profile: string; environment: string };
-type AccessSetup = { configured: false; setupRequired: true; supportsStructuredFields?: boolean; supportsSharedKnowledge?: boolean; resource: string; environment: string; eTag: string; policy: Policy;
+type AccessSetup = { configured: false; setupRequired: true; supportsStructuredFields?: boolean; supportsSharedKnowledge?: boolean; supportsFlowCatalog?: boolean; resource: string; environment: string; eTag: string; policy: Policy;
   clientId?: string; managedOAuth?: boolean };
 type ConfiguredAccess = {
   configured: true;
   supportsStructuredFields?: boolean;
   supportsSharedKnowledge?: boolean;
+  supportsFlowCatalog?: boolean;
   resource: string;
   clientId?: string;
   cimdMetadataUrls?: string[];
@@ -149,6 +152,7 @@ function AnswersPolicyEditor({ access: initial, accountId, siteId, anonymous, ac
   const [migrate, setMigrate] = useState(false);
   const [draft, setDraft] = useState(() => sharedDraft(initial.policy, anonymous));
   const [busy, setBusy] = useState(false);
+  const [catalogLoading, setCatalogLoading] = useState(false);
   const [status, setStatus] = useState<{ ok: boolean; message: string }>();
   const editable = modern && (!legacy || migrate);
   const locked = busy || reloading || !paid;
@@ -182,7 +186,9 @@ function AnswersPolicyEditor({ access: initial, accountId, siteId, anonymous, ac
     try {
       if (context !== answersAdapter().context()) throw new Error(__("The backend profile changed. Reload Answers access.", TEXT_DOMAIN));
       const proposed = disableOnly ? { ...access.policy, enabled: false } : withToolOperations(draft);
-      if (!proposed.operations.length) throw new Error(__("Choose at least one operation. Use the switch to turn off access.", TEXT_DOMAIN));
+      if (!proposed.operations.length) {
+        throw new Error(__("Choose at least one operation. Use the switch to turn off access.", TEXT_DOMAIN));
+      }
       const origin = access.configured ? null : await answersAdapter().publicOrigin();
       if (!access.configured && !origin) {
         throw new Error(__("Set a public HTTPS address in the Knowledge Base URL settings before saving.", TEXT_DOMAIN));
@@ -260,6 +266,12 @@ function AnswersPolicyEditor({ access: initial, accountId, siteId, anonymous, ac
           supportsStructuredFields={access.supportsStructuredFields === true}
           fields={draft.structuredFields} onFieldsChange={structuredFields => update({ ...draft, structuredFields })}
           grants={draft.toolAccess ?? {}} locked={locked} onChange={toolAccess => update({ ...draft, toolAccess })} />
+        {anonymous && access.supportsFlowCatalog && <FlowCatalogEditor value={draft.flowCatalog}
+          active={active && paid} context={context} accountId={accountId} siteId={siteId}
+          locked={locked} onLoading={setCatalogLoading} onChange={flowCatalog => {
+            setStatus(undefined);
+            setDraft(policy => ({ ...policy, flowCatalog }));
+          }} />}
       </>}
       {!anonymous && <>
         {access.clientId && <details>
@@ -277,10 +289,10 @@ function AnswersPolicyEditor({ access: initial, accountId, siteId, anonymous, ac
       <Text size="xs" c="dimmed">{access.configured ? `${access.binding.environment} · ${access.binding.profile}` : access.environment}</Text>
       {status && <Alert color={status.ok ? "green" : "red"}>{status.message}</Alert>}
       <Group>
-        <Button onClick={() => void save()} loading={busy} disabled={locked || !changed}>
+        <Button onClick={() => void save()} loading={busy} disabled={locked || catalogLoading || !changed}>
           {__("Save Answers access", TEXT_DOMAIN)}
         </Button>
-        <Button onClick={onReload} loading={reloading} disabled={busy} variant="subtle">
+        <Button onClick={onReload} loading={reloading} disabled={busy || catalogLoading} variant="subtle">
           {changed ? __("Discard changes and reload", TEXT_DOMAIN) : __("Reload saved settings", TEXT_DOMAIN)}
         </Button>
       </Group>

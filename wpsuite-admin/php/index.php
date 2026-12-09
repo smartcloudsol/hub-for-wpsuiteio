@@ -654,6 +654,10 @@ var WpSuite = __wpsuiteGlobal.WpSuite;
                     ? apply_filters('smartcloud_wpsuite_mcp_answers_script', null) : '';
                 if (is_string($answers) && $answers !== '') {
                     $script_dependencies[] = $answers;
+                    $flowCatalog = apply_filters('smartcloud_wpsuite_mcp_flow_catalog_script', '');
+                    if (is_string($flowCatalog) && $flowCatalog !== '') {
+                        $script_dependencies[] = $flowCatalog;
+                    }
                 }
                 $editors = array(
                     'adminEndpoint' => apply_filters('smartcloud_wpsuite_mcp_admin_endpoint', null),

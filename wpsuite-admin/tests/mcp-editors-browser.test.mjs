@@ -40,7 +40,8 @@ try {
     window.WpSuite = { view: "settings", plugins: {}, nonce: "test-nonce", siteSettings: { workspaceId: "workspace", siteId: "site", siteKey: "fixture-key", workspaceApiMode: "workspace",
       platformApiBaseUrl: "https://fixture.test/platform", platformConfigUrl: "https://fixture.test/config.json" } };
     window.jQuery = () => {};
-    window.wp = { i18n: { __: s => s, sprintf: (s, ...values) => s.replace(/%(?:\d+\$)?[sd]/g, () => values.shift()) }, components: {} };
+    window.wp = { i18n: { __: s => s, _n: (one, many, amount) => amount === 1 ? one : many,
+      sprintf: (s, ...values) => s.replace(/%(?:\d+\$)?[sd]/g, () => values.shift()) }, components: {} };
     window.smartcloudMcpEditors = { adminEndpoint: "/wp-json/access", answersAvailable: true };
     const scenario = new URLSearchParams(location.search).get("plugins");
     if (scenario === "answers-only") {
@@ -54,6 +55,11 @@ try {
         action: { label: "Manage plugin", url: "/wp-admin/plugins.php" } } };
     }
     window.calls = [];
+    const flowFixture = new URLSearchParams(location.search).has("flow");
+    if (flowFixture) window.smartcloudFlowCatalogAdapter = { list: async (kind, workspaceId, siteId) => {
+      window.calls.push({ method: "flow", kind, workspaceId, siteId });
+      return [{ kind, title: "Inquiry integration", description: "Notifies the team." }];
+    } };
     const policies = {};
     const binding = { deploymentId: "deployment", siteId: "site", userPoolId: "pool", stripeAccountId: "account", mode: "test" };
     const emptyMappings = new URLSearchParams(location.search).has("empty-mappings");
@@ -71,7 +77,8 @@ try {
       context: () => "local", classifyError: () => "error",
       request: async (path, method, body) => {
         window.calls.push({ path, method, body });
-        const state = policies[path] ??= { configured: true, commerceReady: true, supportsStructuredFields: true, supportsSharedKnowledge: true, resource: "https://example.test/mcp",
+        const state = policies[path] ??= { configured: true, commerceReady: true, supportsStructuredFields: true, supportsSharedKnowledge: true,
+          supportsFlowCatalog: flowFixture, resource: "https://example.test/mcp",
           eTag: "revision1", binding: { workspaceId: "workspace", siteId: "site", profile: "default", environment: "test" },
           policy: { enabled: new URLSearchParams(location.search).has("previously-on"), audience: "public-content", operations: ["answers.metadata.read", "answers.tools.read"], tools: ["structured-content:lookup"] } };
         if (body) { state.policy = body.policy; state.eTag = "revision2"; }
@@ -148,6 +155,31 @@ try {
   assert.deepEqual(writes[0].body.policy.toolAccess, { "structured-content:lookup": "invoke" });
   assert.ok(writes[0].body.policy.operations.includes("answers.tools.invoke"));
   assert.deepEqual(writes[0].body.policy.structuredFields, { clinic: ["price"] });
+  await page.goto("https://fixture.test/wp-admin/admin.php?section=mcp-access&flow=1#public-mcp-access");
+  await button("Use shared knowledge audiences").click();
+  for (const name of ["Process maps", "Workflows", "Email templates", "Webhooks"]) {
+    await expect(page.getByRole("switch", { name, exact: true })).not.toBeChecked();
+  }
+  const webhooks = page.getByRole("switch", { name: "Webhooks", exact: true });
+  await webhooks.focus();
+  await webhooks.press("Space");
+  await expect(webhooks).toBeChecked();
+  await page.getByText("Preview catalog", { exact: true }).click();
+  await expect(page.getByText("Webhooks · Inquiry integration", { exact: true })).toBeVisible();
+  await button("Save Answers access").click();
+  await expect(page.getByText("Answers access saved.", { exact: true })).toBeVisible();
+  const categoryWrites = await page.evaluate(() => window.calls.filter(c => c.method === "PUT" || c.method === "flow"));
+  assert.deepEqual(categoryWrites[0], { method: "flow", kind: "webhook", workspaceId: "workspace", siteId: "site" });
+  assert.deepEqual(categoryWrites[1].body.policy.flowCatalog, { categories: ["webhook"], entries: [
+    { kind: "webhook", title: "Inquiry integration", description: "Notifies the team." },
+  ] });
+  await webhooks.focus();
+  await webhooks.press("Space");
+  await expect(webhooks).not.toBeChecked();
+  await button("Save Answers access").click();
+  await expect(page.getByText("Answers access saved.", { exact: true })).toBeVisible();
+  const cleared = await page.evaluate(() => window.calls.filter(c => c.method === "PUT").at(-1).body.policy.flowCatalog);
+  assert.deepEqual(cleared, { categories: [], entries: [] });
   await tab("Staff · Admin MCP").click();
   const help = page.getByRole("heading", { name: "How Admin MCP permissions work" });
   await expect(help).toBeHidden();
