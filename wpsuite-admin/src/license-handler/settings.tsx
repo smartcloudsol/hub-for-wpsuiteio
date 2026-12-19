@@ -1,3 +1,4 @@
+import { pricingTableSession } from "../workspace-compat";
 import { Amplify } from "aws-amplify";
 import * as CanonicalSiteApi from "@aws-amplify/api";
 import { buildSiteReconnectTarget, createSiteSelectorApi, getFoundationReconnectConnection } from "../platform-connection";
@@ -189,8 +190,12 @@ export const Settings: FunctionComponent<SettingsProps> = (
     !!accountId && !!siteId && (authStatus === "authenticated" || !!siteKey);
 
   const [email, setEmail] = useState<string>();
-  const [customerId, setCustomerId] = useState<string | null>();
-  const [clientSecret, setClientSecret] = useState<string | null>();
+  const pricingContext = useMemo(() => ({ accountId, siteId, apiUrl, authStatus }), [accountId, siteId, apiUrl, authStatus]);
+  const [pricing, setPricing] = useState<{
+    context: typeof pricingContext;
+    secret: string | null;
+  }>();
+  const clientSecret = pricing?.context === pricingContext ? pricing.secret : undefined;
   const [site, setSite] = useState<Site | null | undefined>(
     loadSiteEnabled ? undefined : null,
   );
@@ -251,7 +256,7 @@ export const Settings: FunctionComponent<SettingsProps> = (
             icon: <IconAlertCircle />,
             className: classes["notification"],
           });
-          setClientSecret(null);
+          setPricing(undefined);
         })
         .finally(() => {
           setMutatingSubscription(undefined);
@@ -264,28 +269,40 @@ export const Settings: FunctionComponent<SettingsProps> = (
     },
   });
 
+  const pricingRequest = useRef<symbol | undefined>(undefined);
+  useEffect(() => () => { pricingRequest.current = undefined; }, [pricingContext]);
+
   const openPricingTable = useCallback(async () => {
-    if (subscriptionType === "AGENCY") {
-      return;
+    if (!accountId || !siteId || subscriptionType === "AGENCY") return;
+    const request = Symbol();
+    pricingRequest.current = request;
+    setPricing(undefined);
+    try {
+      const secret = await pricingTableSession(
+        accountId,
+        () => fetchAccount(accountId),
+        async () => {
+          const response = await get({
+            apiName: "backend",
+            path: `/account/${accountId}/billing-auth-session`,
+          }).response;
+          return response.body.json();
+        },
+      );
+      if (pricingRequest.current !== request) return;
+      setPricing({ context: pricingContext, secret });
+      stack.open("prices");
+    } catch (err) {
+      if (pricingRequest.current !== request) return;
+      notifications.show({
+        title: __("Error occured", TEXT_DOMAIN),
+        message: (err as Error).message,
+        color: "red",
+        icon: <IconAlertCircle />,
+        className: classes["notification"],
+      });
     }
-    if (customerId) {
-      get({
-        apiName: "backend",
-        path: `/account/${accountId}/billing-auth-session`,
-      })
-        .response.then((response) => response.body.json())
-        .then((response) => {
-          setClientSecret((response as { token: string }).token);
-        })
-        .catch((err) => {
-          console.error("Error:", (err as Error).message);
-          setClientSecret(null);
-        });
-    } else {
-      setClientSecret(null);
-    }
-    stack.open("prices");
-  }, [accountId, customerId, stack, subscriptionType]);
+  }, [accountId, pricingContext, siteId, stack, subscriptionType]);
 
   const openBillingPortalSession = useCallback(
     async (type?: "update") => {
@@ -418,22 +435,7 @@ export const Settings: FunctionComponent<SettingsProps> = (
 
   const { data: account, isError: isAccountError } = useQuery({
     queryKey: ["account", accountId],
-    queryFn: () =>
-      fetchAccount(accountId!)
-        .then((data) => {
-          if (data) {
-            setCustomerId(data.customer ? (data?.customerId as string) : null);
-          } else if (
-            authStatus === "authenticated" &&
-            (!accountId || isAccountError)
-          ) {
-            setCustomerId(null);
-          }
-          return data;
-        })
-        .catch(() => {
-          setSubscription(null);
-        }),
+    queryFn: () => fetchAccount(accountId!),
     enabled: !!accountId && authStatus === "authenticated",
   });
 
@@ -857,7 +859,7 @@ export const Settings: FunctionComponent<SettingsProps> = (
             </Text>
           }
           onClose={() => {
-            setClientSecret(undefined);
+            setPricing(undefined);
             stack.close("prices");
           }}
         >
@@ -1062,7 +1064,8 @@ export const Settings: FunctionComponent<SettingsProps> = (
               variant="outline"
               onClick={() => {
                 signOut();
-                setCustomerId(null);
+                pricingRequest.current = undefined;
+                setPricing(undefined);
               }}
               leftSection={<IconLogout size={16} />}
             >

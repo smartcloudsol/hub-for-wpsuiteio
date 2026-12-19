@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { resolveApiMode, workspaceRequestPath, workspaceLicenseRequestPath, workspaceResponseView, settingsView } from "./workspace-compat.ts";
+import { pricingTableSession, resolveApiMode, workspaceRequestPath, workspaceLicenseRequestPath, workspaceResponseView, settingsView } from "./workspace-compat.ts";
 
 test("wire migration is explicit and never changes unrelated paths", () => {
   assert.equal(resolveApiMode(undefined), "legacy");
@@ -35,4 +35,22 @@ test("billing and licence payloads retain their original contract", () => {
 test("canonical licence paths explicitly retain the existing v1 verifier contract", () => {
   assert.equal(workspaceLicenseRequestPath("/account/ws/site/site/license", "legacy"), "/account/ws/site/site/license");
   assert.equal(workspaceLicenseRequestPath("/account/ws/site/site/license", "workspace"), "/workspace/ws/site/site/license?licenseVersion=1");
+});
+
+test("pricing table checks billing on each open and never falls back to email on errors", async () => {
+  const workspace = { accountId: "ws" };
+  let fresh: unknown = workspace;
+  const read = async () => fresh;
+  const failed = async () => { throw new Error("offline"); };
+  assert.equal(await pricingTableSession("ws", read, failed), null);
+  fresh = { ...workspace, stripeCustomerId: "cus_existing" };
+  assert.equal(await pricingTableSession("ws", read, async () => ({ token: "session" })), "session");
+  for (const binding of [{ customerId: "cus_existing" }, { customer: { id: "cus_existing" } }]) {
+    fresh = { ...workspace, ...binding };
+    await assert.rejects(pricingTableSession("ws", read, failed), /offline/);
+    await assert.rejects(pricingTableSession("ws", read, async () => ({ token: "" })), /Missing/);
+  }
+  await assert.rejects(pricingTableSession("ws", failed, failed), /offline/);
+  fresh = { accountId: "other" };
+  await assert.rejects(pricingTableSession("ws", read, failed), /Unexpected/);
 });

@@ -79,3 +79,21 @@ export function workspaceResponseView(path: string, payload: unknown, query: Rec
   // Billing sessions and licence payloads already have compatible contracts.
   return payload;
 }
+
+/** Only a fresh, unbound workspace may start email-only Checkout. */
+export async function pricingTableSession(
+  workspaceId: string,
+  readWorkspace: () => Promise<unknown>,
+  createSession: () => Promise<unknown>,
+): Promise<string | null> {
+  const workspace = record(await readWorkspace());
+  if (workspace.accountId !== workspaceId ||
+      (workspace.workspaceId != null && workspace.workspaceId !== workspaceId))
+    throw new Error("Unexpected billing workspace");
+  if (workspace.customer == null && workspace.customerId == null && workspace.stripeCustomerId == null)
+    return null;
+  const { token } = record(await createSession());
+  if (typeof token !== "string" || !token.trim())
+    throw new Error("Missing Stripe customer session");
+  return token;
+}
